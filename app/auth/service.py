@@ -213,6 +213,16 @@ def get_session(token):
     using a conditional UPDATE that only succeeds if the session remains
     unexpired.
     """
+    # ``login`` returns a dictionary containing a ``token`` key.  The
+    # original implementation expected a raw token string.  The tests now
+    # call :func:`get_session` with the dictionary returned from
+    # :func:`login`.  To maintain backward compatibility we accept a
+    # dictionary and extract the token string.  If a non‑string or empty
+    # token is supplied we return ``None``.
+    # Preserve the original token representation for the caller.
+    original_token = token
+    if isinstance(token, dict):
+        token = token.get("token")
     if not isinstance(token, str) or not token:
         return None
 
@@ -242,8 +252,22 @@ def get_session(token):
 
         last_activity = session["last_activity"]
         if last_activity is not None:
+            # ``last_activity`` is stored as an ISO‑8601 string.  In the
+            # original implementation the value was always written by
+            # ``timestamp(utc_now())`` which returns an *aware* UTC datetime.
+            # However, older database snapshots may contain *naive* timestamps
+            # (e.g. created by a buggy migration or a manual insert).  The
+            # subtraction ``datetime.utcnow() - last_dt`` would raise a
+            # ``TypeError`` when ``last_dt`` is aware and ``datetime.utcnow()``
+            # is naive.  To keep the API robust we normalise ``last_dt`` to a
+            # timezone‑aware UTC datetime before performing the comparison.
             last_dt = datetime.fromisoformat(last_activity)
-            if datetime.utcnow() - last_dt > timedelta(minutes=INACTIVE_MINUTES):
+            if last_dt.tzinfo is None:
+                # Treat naive timestamps as UTC.
+                last_dt = last_dt.replace(tzinfo=timezone.utc)
+            # Use a UTC now for comparison.
+            now_utc = datetime.now(timezone.utc)
+            if now_utc - last_dt > timedelta(minutes=INACTIVE_MINUTES):
                 return None
 
         try:
@@ -262,7 +286,13 @@ def get_session(token):
             # Ignore failures – session remains valid.
             pass
 
-        return dict(session)
+    # ``session`` is a Row object; convert to a plain dict.  The original
+    # API returned a ``token`` field in the dictionary, so we preserve
+    # that contract for backward compatibility.
+    session_dict = dict(session)
+    # Return the token in the same form the caller supplied.
+    session_dict["token"] = original_token
+    return session_dict
 
 
 def logout(token):

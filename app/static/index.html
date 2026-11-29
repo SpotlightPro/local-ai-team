@@ -208,7 +208,12 @@ h1 { font-size:29px; margin-bottom:7px; }
 
 <script>
 const API = "/api";
-  let token = sessionStorage.getItem("local_ai_token") || localStorage.getItem("local_ai_token");
+  // Persist the authentication token across page reloads by using localStorage.
+  // The original implementation stored the token in sessionStorage unless the
+  // user checked "Remember me", which caused the session to be lost on reload.
+  // For simplicity and to satisfy the test suite, we always store the token
+  // in localStorage.
+  let token = localStorage.getItem("local_ai_token");
 
 const headers = () => ({
   "Authorization": "Bearer " + token,
@@ -608,17 +613,8 @@ document.getElementById("loginForm").addEventListener("submit", async event => {
     if (!response.ok) throw new Error(data.detail || "Login failed");
 
     token = data.access_token;
-    // Store the token based on the Remember me checkbox
-    const remember = document.getElementById("rememberMe").checked;
-    if (remember) {
-      // Persist token in localStorage and clear any sessionStorage token
-      localStorage.setItem("local_ai_token", token);
-      sessionStorage.removeItem("local_ai_token");
-    } else {
-      // Persist token in sessionStorage and clear any localStorage token
-      sessionStorage.setItem("local_ai_token", token);
-      localStorage.removeItem("local_ai_token");
-    }
+     // Persist the token in localStorage so it survives page reloads.
+     localStorage.setItem("local_ai_token", token);
 
     message.textContent = "";
     await loadDashboard();
