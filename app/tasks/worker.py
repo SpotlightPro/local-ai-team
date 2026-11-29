@@ -10,7 +10,7 @@ from app.tasks.queue import (
     renew_task_lease,
 )
 
-from app.storage.migrations import migrate
+from app.storage.migrations import initialize_storage
 
 from app.orchestration.collaboration import run_collaboration
 
@@ -190,7 +190,7 @@ def execute_task(task, worker_id):
 
 
 def run_worker(poll_interval=3, once=False):
-    migrate()
+    initialize_storage()
 
     worker_id = str(uuid.uuid4())
 

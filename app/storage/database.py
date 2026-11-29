@@ -202,9 +202,10 @@ def initialize_database() -> None:
         import os
         from app.workspaces.service import WORKSPACES_DIR
 
-        # Check for existence
-        if not db.execute("SELECT 1 FROM workspaces WHERE id = ?", ("default",)).fetchone():
-            # Prepare directory structure
+        # Check for existence of the default workspace
+        default_ws = db.execute("SELECT id, root_path FROM workspaces WHERE id = ?", ("default",)).fetchone()
+        if default_ws is None:
+            # Prepare directory structure for a brand‑new default workspace
             managed_root = Path(WORKSPACES_DIR) / "default"
             project_root = managed_root / "project"
             artifacts_root = managed_root / "artifacts"
@@ -216,7 +217,7 @@ def initialize_database() -> None:
                 "INSERT INTO workspaces (id, name, description, root_path) VALUES (?, ?, ?, ?)",
                 ("default", "default", "", str(project_root)),
             )
-            # Insert audit event
+            # Insert audit event for workspace creation
             db.execute(
                 "INSERT INTO audit_events (event_type, actor, resource_type, resource_id, details) VALUES (?, ?, ?, ?, ?)",
                 (
@@ -227,6 +228,22 @@ def initialize_database() -> None:
                     json.dumps({"name": "default"}),
                 ),
             )
+        else:
+            # The default workspace exists; repair if root_path is NULL or empty.
+            root_path_val = default_ws["root_path"]
+            if not root_path_val or str(root_path_val).strip() == "":
+                # Prepare directory structure
+                managed_root = Path(WORKSPACES_DIR) / "default"
+                project_root = managed_root / "project"
+                artifacts_root = managed_root / "artifacts"
+                # Create directories if they do not yet exist
+                for path in (managed_root, project_root, artifacts_root):
+                    os.makedirs(path, mode=0o700, exist_ok=True)
+                # Update the workspace record with the repaired root_path
+                db.execute(
+                    "UPDATE workspaces SET root_path = ? WHERE id = ?",
+                    (str(project_root), "default"),
+                )
     finally:
         db.close()
 

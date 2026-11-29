@@ -18,7 +18,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.storage.database import connect, transaction
+from app.storage.database import (
+    connect,
+    transaction,
+    initialize_database,
+)
 
 
 def _ensure_last_activity_column(db) -> None:
@@ -60,3 +64,17 @@ def migrate() -> None:
         # missing and then back‑fills the column for existing rows.
         _ensure_last_activity_column(db)
         _backfill_last_activity(db)
+
+def initialize_storage() -> None:
+    """
+    Initialize the complete application database.
+
+    Startup order:
+    1. Create the core schema.
+    2. Ensure the default workspace exists.
+    3. Apply incremental schema migrations.
+
+    Safe to call repeatedly.
+    """
+    initialize_database()
+    migrate()
