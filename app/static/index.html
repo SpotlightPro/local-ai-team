@@ -330,8 +330,9 @@ async function loadProviders() {
 }
 
 async function loadWorkspaces() {
-  const data = await request("/workspaces");
+    const workspaceEl = document.getElementById("workspace");
     try {
+        const data = await request("/workspaces");
         if (data.workspaces && data.workspaces.length > 0) {
             // Show the first workspace name
             const ws = data.workspaces[0];
