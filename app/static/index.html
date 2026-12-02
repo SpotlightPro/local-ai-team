@@ -307,7 +307,7 @@ async function loadModels() {
 async function loadPlatformStatus() {
     const statusEl = document.getElementById("platformStatus");
     try {
-        const data = await request("/api/platform");
+        const data = await request("/platform");
         statusEl.textContent = data.status || "unknown";
     } catch (error) {
         statusEl.textContent = error.message;
@@ -317,7 +317,7 @@ async function loadPlatformStatus() {
 async function loadProviders() {
     const providerEl = document.getElementById("provider");
     try {
-        const data = await request("/api/providers");
+        const data = await request("/providers");
         // Display first provider as a quick indicator
         if (data.providers && data.providers.length > 0) {
             providerEl.textContent = data.providers[0];
@@ -330,9 +330,8 @@ async function loadProviders() {
 }
 
 async function loadWorkspaces() {
-    const workspaceEl = document.getElementById("workspace");
+  const data = await request("/workspaces");
     try {
-        const data = await request("/api/workspaces");
         if (data.workspaces && data.workspaces.length > 0) {
             // Show the first workspace name
             const ws = data.workspaces[0];
