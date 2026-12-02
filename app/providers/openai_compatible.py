@@ -82,7 +82,6 @@ class OpenAICompatibleProvider(ModelProvider):
                 "text": prompt
             })
             # semantics: images first, then text.
-            user_msg["content"].append(prompt)
         else:
             # No attachments – keep the simple string content.
             user_msg["content"] = prompt
