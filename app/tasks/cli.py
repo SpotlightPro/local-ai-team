@@ -4,6 +4,11 @@ import json
 import os
 import sys
 from pathlib import Path
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
 from app.auth.service import (
     get_authorized_task,
