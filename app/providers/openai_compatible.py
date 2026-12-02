@@ -1,7 +1,94 @@
+import base64
+import mimetypes
+import os
 import requests
 
 from app.providers.base import ModelProvider
 
+def _to_data_uri(url):
+    """Convert local files and HTTP(S) images to base64 data URIs."""
+    if not isinstance(url, str) or not url:
+        return url
+
+    if url.startswith("data:"):
+        return url
+
+    max_size = 10 * 1024 * 1024
+
+    if url.startswith(("http://", "https://")):
+        import ipaddress
+        import socket
+        from urllib.parse import urlparse
+
+        def validate_host(target):
+            parsed = urlparse(target)
+
+            if parsed.scheme not in ("http", "https") or not parsed.hostname:
+                raise ValueError("Invalid image URL")
+
+            try:
+                addresses = socket.getaddrinfo(
+                    parsed.hostname,
+                    parsed.port or (443 if parsed.scheme == "https" else 80),
+                )
+            except OSError as exc:
+                raise ValueError("Unable to resolve image host") from exc
+
+            for address in addresses:
+                ip = ipaddress.ip_address(address[4][0])
+                if not ip.is_global:
+                    raise ValueError("Non-public image destination rejected")
+
+        validate_host(url)
+
+        with requests.get(
+            url,
+            stream=True,
+            timeout=(5, 20),
+            allow_redirects=False,
+        ) as response:
+            response.raise_for_status()
+
+            if response.is_redirect:
+                raise ValueError("Image URL redirects are not supported")
+
+            content_type = response.headers.get(
+                "Content-Type", "application/octet-stream"
+            ).split(";")[0].strip()
+
+            if not content_type.startswith("image/"):
+                raise ValueError("URL does not return an image")
+
+            content = bytearray()
+
+            for chunk in response.iter_content(chunk_size=65536):
+                content.extend(chunk)
+
+                if len(content) > max_size:
+                    raise ValueError("Image exceeds 10 MB limit")
+
+        encoded = base64.b64encode(content).decode("ascii")
+        return f"data:{content_type};base64,{encoded}"
+
+    if os.path.isfile(url):
+        size = os.path.getsize(url)
+
+        if size > max_size:
+            raise ValueError("Image exceeds 10 MB limit")
+
+        with open(url, "rb") as image_file:
+            content = image_file.read(max_size + 1)
+
+        if len(content) > max_size:
+            raise ValueError("Image exceeds 10 MB limit")
+
+        mime_type, _ = mimetypes.guess_type(url)
+        mime_type = mime_type or "application/octet-stream"
+
+        encoded = base64.b64encode(content).decode("ascii")
+        return f"data:{mime_type};base64,{encoded}"
+
+    return url
 
 class OpenAICompatibleProvider(ModelProvider):
     """Provider for LM Studio and compatible APIs."""
@@ -102,7 +189,7 @@ class OpenAICompatibleProvider(ModelProvider):
                             *[
                                 {
                                     "type": "input_image",
-                                    "image_url": att.get("url")
+                                    "image_url": _to_data_uri(att.get("url"))
                                 }
                                 for att in attachments
                                 if att.get("url")
