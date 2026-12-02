@@ -12,9 +12,9 @@ when imported.  The file below restores a clean, fully‑functional version.
 
 from __future__ import annotations
 
+import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-import sqlite3
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -197,9 +197,10 @@ def initialize_database() -> None:
         # This block is idempotent: if the default workspace already
         # exists, no changes are made.
         # -----------------------------------------------------------------
-        from pathlib import Path
         import json
         import os
+        from pathlib import Path
+
         from app.workspaces.service import WORKSPACES_DIR
 
         # Check for existence of the default workspace

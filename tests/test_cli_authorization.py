@@ -1,9 +1,9 @@
 import os
 import sys
 import unittest
-from unittest.mock import patch
 from contextlib import redirect_stderr
 from io import StringIO
+from unittest.mock import patch
 
 from app.tasks.cli import main
 
@@ -36,10 +36,9 @@ class CLIAuthorizationTests(unittest.TestCase):
             os.environ,
             {"LOCAL_AI_SESSION_TOKEN": "test-token"},
             clear=True,
-        ):
-            with patch.object(sys, "argv", ["cli", "tasks"]):
-                with patch("sys.stdout", new_callable=StringIO) as output:
-                    main()
+        ), patch.object(sys, "argv", ["cli", "tasks"]):
+            with patch("sys.stdout", new_callable=StringIO) as output:
+                main()
 
         tasks.assert_called_once_with("test-user", "default")
         self.assertEqual(output.getvalue().strip(), "[]")

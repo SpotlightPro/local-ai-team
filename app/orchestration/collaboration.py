@@ -1,16 +1,16 @@
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TypedDict
 
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import END, START, StateGraph
 
 from app.agents.factory import create_agent
 from app.storage.database import connect, transaction
 
 
 def utc_now():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class CollaborationState(TypedDict):
@@ -26,7 +26,6 @@ class CollaborationState(TypedDict):
 
 class CollaborationCancelled(RuntimeError):
     """Raised when a worker loses ownership of its task."""
-    pass
 
 
 def check_cancellation(state):

@@ -1,10 +1,10 @@
 import os
 import threading
 import unittest
-from unittest.mock import patch, Mock
+from unittest.mock import Mock, patch
 
-from app.agents.factory import create_agent
 from app.agents import factory
+from app.agents.factory import create_agent
 from app.orchestration import collaboration
 
 
@@ -28,17 +28,16 @@ class CollaborationModelTests(unittest.TestCase):
             collaboration,
             "execute_tracked_agent",
             side_effect=execute_analyst,
+        ), self.assertRaises(
+            collaboration.CollaborationCancelled
         ):
-            with self.assertRaises(
-                collaboration.CollaborationCancelled
-            ):
-                collaboration.run_collaboration(
-                    task="Test task",
-                    workspace_id="default",
-                    project_root="/tmp",
-                    task_id="test-task",
-                    cancellation_event=cancellation_event,
-                )
+            collaboration.run_collaboration(
+                task="Test task",
+                workspace_id="default",
+                project_root="/tmp",
+                task_id="test-task",
+                cancellation_event=cancellation_event,
+            )
 
         create_agent.assert_called_once()
 
@@ -72,17 +71,15 @@ class CollaborationModelTests(unittest.TestCase):
             "final_report": "",
         }
 
-        with patch.dict(os.environ, {setting: expected}):
-            with patch.object(
-                collaboration, "create_agent"
-            ) as create:
-                with patch.object(
-                    collaboration,
-                    "execute_tracked_agent",
-                    return_value="Test output"
-                ):
-                    create.return_value = Mock()
-                    node(state)
+        with patch.dict(os.environ, {setting: expected}), patch.object(
+            collaboration, "create_agent"
+        ) as create, patch.object(
+            collaboration,
+            "execute_tracked_agent",
+            return_value="Test output"
+        ):
+            create.return_value = Mock()
+            node(state)
 
         self.assertEqual(
             create.call_args.kwargs["model"],

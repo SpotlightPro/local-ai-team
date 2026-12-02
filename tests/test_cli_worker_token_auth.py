@@ -20,12 +20,12 @@ Key constraints respected:
 import os
 import sys
 import unittest
-from io import StringIO
 from contextlib import redirect_stderr
+from io import StringIO
 from unittest.mock import patch
 
 # Import the module under test after setting up a minimal environment.
-from app.tasks.cli import main, run_worker
+from app.tasks.cli import main
 
 
 class WorkerTokenAuthTests(unittest.TestCase):

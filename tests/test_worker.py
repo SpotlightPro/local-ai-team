@@ -1,7 +1,7 @@
 
 import threading
 import unittest
-from unittest.mock import patch, Mock, ANY
+from unittest.mock import ANY, Mock, patch
 
 from app.tasks import worker
 

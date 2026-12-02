@@ -12,14 +12,11 @@ The tests patch the real database initialiser and environment values to
 exercise all branches without touching the real database.
 """
 
-import os
 import sys
-import types
 from pathlib import Path
 
-import pytest
-
 from app.tasks import cli
+
 
 # Helper to run the CLI with a specific argument list.
 def run_cli(argv, monkeypatch):

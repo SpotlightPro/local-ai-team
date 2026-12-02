@@ -52,3 +52,4 @@ Modelfile.gpt-oss-20b-48k
 
 # Accidental empty file
 .?
+nohup.out

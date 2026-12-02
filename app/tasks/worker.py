@@ -1,24 +1,20 @@
-import time
-import uuid
 import logging
 import threading
+import time
+import uuid
 
+from app.orchestration.collaboration import run_collaboration
+from app.storage.migrations import initialize_storage
 from app.tasks.queue import (
     claim_task,
     complete_task,
     fail_task,
     renew_task_lease,
 )
-
-from app.storage.migrations import initialize_storage
-
-from app.orchestration.collaboration import run_collaboration
-
 from app.workspaces.service import (
     get_workspace_context,
     write_workspace_artifact,
 )
-
 
 logging.basicConfig(
     level=logging.INFO,

@@ -187,17 +187,25 @@ h1 { font-size:29px; margin-bottom:7px; }
         <p class="muted">Active workspace</p>
       </div>
 
-    <div class="panel full">
-      <h2>Create a new task</h2>
-      <form id="taskForm">
-        <label>Task title</label>
-        <input id="taskTitle" required maxlength="200" placeholder="e.g. Research a topic">
-        <label>Description</label>
-        <textarea id="taskDescription" required placeholder="Describe what the AI team should accomplish..."></textarea>
-        <button type="submit">Submit task</button>
-      </form>
-      <p id="taskMessage" class="muted"></p>
-    </div>
+      <div class="panel full">
+        <h2>Create a new task</h2>
+        <form id="taskForm">
+          <label>Task title</label>
+          <input id="taskTitle" required maxlength="200" placeholder="e.g. Research a topic">
+          <label>Description</label>
+          <textarea id="taskDescription" required placeholder="Describe what the AI team should accomplish..."></textarea>
+          <button type="submit">Submit task</button>
+        </form>
+        <p id="taskMessage" class="muted"></p>
+      </div>
+      <div id="chat-panel" class="panel full">
+        <h2>Chat</h2>
+        <div id="chat-messages" aria-live="polite"></div>
+        <textarea id="chat-input" placeholder="Type your message..." rows="3"></textarea>
+        <button id="chat-send" type="button">Send</button>
+        <p id="chat-loading" hidden>Generating response...</p>
+        <p id="chat-error" hidden></p>
+      </div>
 
     <div class="panel full">
       <h2>Recent tasks</h2>
@@ -667,6 +675,34 @@ async function initialize() {
 }
 
 initialize();
+document.getElementById("chat-send").addEventListener("click", async () => {
+  const inputEl = document.getElementById("chat-input");
+  const message = inputEl.value.trim();
+  if (!message) return;
+  const messagesEl = document.getElementById("chat-messages");
+  const loadingEl = document.getElementById("chat-loading");
+  const errorEl = document.getElementById("chat-error");
+  const userPara = document.createElement("p");
+  userPara.textContent = "You: " + message;
+  messagesEl.appendChild(userPara);
+  loadingEl.hidden = false;
+  errorEl.hidden = true;
+  try {
+    const data = await request("/chat", {
+      method: "POST",
+      body: JSON.stringify({ message, system_prompt: "" })
+    });
+    const assistantPara = document.createElement("p");
+    assistantPara.textContent = "Assistant: " + data.assistant_response;
+    messagesEl.appendChild(assistantPara);
+    inputEl.value = "";
+  } catch (err) {
+    errorEl.textContent = err.message;
+    errorEl.hidden = false;
+  } finally {
+    loadingEl.hidden = true;
+  }
+});
 </script>
 </body>
 </html>

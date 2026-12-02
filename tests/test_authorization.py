@@ -4,20 +4,20 @@ import uuid
 from pathlib import Path
 from unittest.mock import patch
 
-from app.storage import database
-from app.storage.migrations import migrate
 from app.auth import (
     create_first_admin,
     create_user,
     get_session,
+    list_users,
     login,
     logout,
     require_platform_admin,
     require_workspace_access,
     require_workspace_role,
     set_user_active,
-    list_users,
 )
+from app.storage import database
+from app.storage.migrations import migrate
 
 
 class AuthorizationTests(unittest.TestCase):

@@ -1,13 +1,11 @@
 import json
 import os
 import secrets
-import uuid
-
-from pathlib import Path
 import stat
+import uuid
+from pathlib import Path
 
 from app.storage.database import connect
-
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 WORKSPACES_DIR = BASE_DIR / "workspaces"

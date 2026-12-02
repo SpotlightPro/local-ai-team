@@ -1,4 +1,5 @@
 import requests
+
 from app.providers.base import ModelProvider
 
 
@@ -25,7 +26,29 @@ class OpenAICompatibleProvider(ModelProvider):
 
         return headers
 
-    def generate(self, prompt, system_prompt=""):
+    def generate(self, prompt, system_prompt="", attachments=None):
+        """Generate a completion from an LM Studio compatible API.
+
+        Parameters
+        ----------
+        prompt: str
+            The user prompt text.
+        system_prompt: str, optional
+            Optional system message to prepend.
+        attachments: list[dict] | None, optional
+            A list of image attachment descriptors. Each descriptor is
+            expected to be a dict containing at least a ``url`` key and
+            optionally a ``mime_type`` key. The implementation will
+            transform each attachment into the OpenAI ``image_url`` content
+            format used by LM Studio.  If ``attachments`` is ``None`` or an
+            empty list, the method behaves exactly like the original
+            implementation.
+
+        Returns
+        -------
+        str
+            The completion content returned by the provider.
+        """
         messages = []
 
         if system_prompt:
@@ -34,10 +57,37 @@ class OpenAICompatibleProvider(ModelProvider):
                 "content": system_prompt
             })
 
-        messages.append({
+        # Base user message
+        user_msg = {
             "role": "user",
-            "content": prompt
-        })
+            "content": []
+        }
+
+        # If there are attachments, we need to embed them using the
+        # OpenAI image_url format.  The LM Studio API accepts an array of
+        # content items where each item can be a string or an image URL.
+        # We keep the original prompt text as a string element.
+        if attachments:
+            for att in attachments:
+                url = att.get("url")
+                if not url:
+                    continue
+                user_msg["content"].append({
+                    "type": "image_url",
+                    "image_url": {"url": url}
+                })
+            # Append the text prompt after the image items as a typed text
+            user_msg["content"].append({
+                "type": "text",
+                "text": prompt
+            })
+            # semantics: images first, then text.
+            user_msg["content"].append(prompt)
+        else:
+            # No attachments – keep the simple string content.
+            user_msg["content"] = prompt
+
+        messages.append(user_msg)
 
         response = requests.post(
             f"{self.base_url}/chat/completions",

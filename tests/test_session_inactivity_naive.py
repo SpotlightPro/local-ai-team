@@ -21,20 +21,18 @@ The tests run against a fresh test database created by
 """
 
 import datetime
-from datetime import timedelta
-
-import pytest
 import uuid
 
+import pytest
+
 from app.auth.service import (
-    create_user,
-    login,
-    get_session,
     INACTIVE_MINUTES,
+    create_user,
+    get_session,
     hash_password,
+    login,
 )
-from app.storage.database import initialize_database, connect
-import os
+from app.storage.database import connect, initialize_database
 
 
 def _create_and_login_user(username: str, password: str, actor_id: str) -> str:

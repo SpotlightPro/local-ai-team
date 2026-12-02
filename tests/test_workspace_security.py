@@ -1,16 +1,13 @@
 import tempfile
 import unittest
-
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from types import SimpleNamespace
-
-from app.tasks import queue
 from app.orchestration.collaboration import execute_tracked_agent
-
 from app.storage import database
 from app.storage.migrations import migrate
+from app.tasks import queue
 from app.workspaces import service
 
 

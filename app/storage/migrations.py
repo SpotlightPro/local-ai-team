@@ -16,12 +16,9 @@ existing transaction logic from :mod:`app.storage.database`.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from app.storage.database import (
-    connect,
-    transaction,
     initialize_database,
+    transaction,
 )
 
 

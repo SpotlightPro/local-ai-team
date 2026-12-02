@@ -1,18 +1,16 @@
 import json
-from contextlib import closing
 import sqlite3
 import uuid
-
-from datetime import datetime, timedelta, timezone
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
 
 from app.storage.database import connect
-
 
 LEASE_HOURS = 2
 
 
 def utc_now():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def timestamp(value):

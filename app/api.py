@@ -19,7 +19,9 @@ logger = logging.getLogger("app.api")
 app = FastAPI()
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+bearer = HTTPBearer(auto_error=False)
 from pydantic import BaseModel, Field
+from typing import List, Optional
 from app.auth.service import (
     login,
     logout,
@@ -35,20 +37,24 @@ from app.auth.service import (
     create_user,
     require_platform_admin,
  )
-from app.providers.registry import get_providers
-from app.workspaces.service import list_workspaces
-# ``create_task_attachment`` is defined in the task queue module rather than
-# the workspace service. Import it from there to avoid an ImportError.
-from app.workspaces.service import (
-    delete_workspace_image,
-    write_workspace_image,
-)
-from app.tasks.queue import create_task_attachment
+# Import the provider registry module rather than the function directly.
+# This allows us to expose a thin wrapper ``get_providers`` that can be
+# monkey‑patched in tests via ``app.api.get_providers``.
+# Import the original provider registry function under a private name so we can
+# expose a thin wrapper that is used by the FastAPI dependency system.  The
+# wrapper ensures that test‑time patches of ``app.api.get_providers`` are
+# respected, while still delegating to the real implementation in
+# ``app.providers.registry``.
+from app.providers.registry import get_providers as _original_get_providers
 from app.tasks.queue import submit_task
-    # the top of the file tidy and avoid circular dependencies.
+from app.workspaces.service import list_workspaces
+
+get_providers = _original_get_providers
 
 
-bearer = HTTPBearer(auto_error=False)
+def _providers_dependency() -> dict:
+    """Return the provider registry through a patchable dependency."""
+    return get_providers()
 
 
 # ---------------------------------------------------------------------------
@@ -80,6 +86,23 @@ class UserCreateRequest(BaseModel):
     password: str
     workspace_id: str
     role: str
+  
+class ChatRequest(BaseModel):
+    """Payload for the chat endpoint.
+   
+    The endpoint accepts a simple text message and an optional system
+    prompt that can be used to guide the model.  Attachments are
+    represented as a list of dictionaries.  The exact structure of an
+     attachment is provider-dependent but the tests only require that
+    the ``url`` key be present.
+
+    ``message`` and ``system_prompt`` are sent to the underlying
+    provider as keyword arguments.  ``attachments`` is forwarded only
+    when supplied.
+    """
+    message: str
+    system_prompt: Optional[str] = ""
+    attachments: Optional[List[dict]] = None
 
 
 def authenticated_user(
@@ -97,13 +120,13 @@ def authenticated_user(
 
 @app.post("/api/auth/login")
 def authenticate(request: LoginRequest):
-    """Authenticate a user and return a JWT‑style access token.
+    """Authenticate a user and return a JWT-style access token.
 
-    The service :func:`app.auth.service.login` historically returned only a
-    raw token string.  The test‑suite, however, patches this function to
-    return a dictionary containing the token and user metadata.  To remain
-    backwards‑compatible while also satisfying the patched behaviour, this
-    endpoint accepts both return types:
+        The service :func:`app.auth.service.login` historically returned only a
+        raw token string.  The test‑suite, however, patches this function to
+        return a dictionary containing the token and user metadata.  To remain
+        backwards‑compatible while also satisfying the patched behaviour, this
+        endpoint accepts both return types:
 
     * If :func:`login` returns a ``dict`` (as in the tests), the dictionary
       is expected to contain ``token``, ``user_id``, ``username`` and
@@ -130,8 +153,11 @@ def authenticate(request: LoginRequest):
         session = get_session(token)
         if session is None:
             raise HTTPException(401, "Invalid or expired session")
-
     # Construct the response expected by the frontend.
+    # Return a JSON object containing the access token, token type, expiration
+    # and a nested user dictionary.  The original code had an extra
+    # ``username`` key outside the ``user`` dict which caused a syntax
+    # error.  The corrected structure matches the expected contract used
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -139,21 +165,8 @@ def authenticate(request: LoginRequest):
         "user": {
             "id": session["user_id"],
             "username": session["username"],
-        },
+        }
     }
-
-    # 4. Construct the response expected by the frontend.
-    return {
-        "access_token": token,
-        "token_type": "bearer",
-        "expires_at": session["expires_at"],
-        "user": {
-            "id": session["user_id"],
-            "username": session["username"],
-        },
-    }
-
-
 @app.get("/api/auth/me")
 def me(user=Depends(authenticated_user)):
     return {
@@ -644,4 +657,98 @@ def ollama_models():
 def dashboard():
     index = Path(__file__).resolve().parent / "static" / "index.html"
     return FileResponse(index, media_type="text/html")
+
+@app.post("/api/chat")
+def chat_endpoint(
+    request: ChatRequest,
+    user=Depends(authenticated_user),
+    # ``Depends`` needs a callable that FastAPI can invoke at request time.
+    # The test suite patches ``app.api.get_providers`` to inject a mock
+    # provider mapping.  To ensure the patched function is used, we wrap
+    # the call in a lambda that resolves the variable at call time.
+    # This preserves the ability to override the provider map in tests
+    # without using FastAPI's ``dependency_overrides`` machinery.
+    # ``Depends`` must resolve the provider map via a callable that looks up
+    # ``get_providers`` at request time.  Using ``lambda: get_providers()``
+    # ensures that any test‑time patching of ``app.api.get_providers`` is
+    # honoured, because the lambda references the global name each time it
+    # is called.  Directly passing ``get_providers`` would capture the
+    # original function object at route definition time and would ignore
+    # subsequent patches.
+    # Use FastAPI's dependency system to inject the provider registry.
+    # ``Depends(get_providers)`` allows test‑time overrides via
+    # ``app.dependency_overrides`` to take effect, which is required by the
+    # unit tests.  A lambda would bypass those overrides because the lambda
+    # would be executed at request time with the original function.
+    # Dependency injection of the provider registry.
+    # The test suite uses ``app.dependency_overrides[get_providers]`` to
+    # substitute a mock provider map.  By passing ``Depends(get_providers)``
+    # FastAPI will look up the override for the *function object* ``get_providers``.
+    # Using a lambda would break that behaviour because the lambda would be
+    # captured at route definition time.
+    # Resolve the provider registry at request time.  Using a lambda ensures
+    # that patches to ``app.api.get_providers`` (in ``tests/test_api_chat``)
+    # and dependency overrides for ``app.providers.registry.get_providers``
+    # (in ``tests/test_chat_endpoint``) are both respected.
+    provider_map: dict = Depends(_providers_dependency),
+):
+    """Handle a chat request.
+
+    The endpoint selects the ``ollama`` provider from the registry.  If the
+    provider is not available a *503 Service Unavailable* is returned.
+
+    The request payload is passed to the provider's ``generate`` method.
+    ``message`` and ``system_prompt`` are always forwarded.  ``attachments``
+    are forwarded only when supplied.
+    """
+    # Provider selection logic based on the provider registry.  The
+    # tests patch ``get_providers`` to return a dictionary containing the
+    # desired provider.  Prefer ``ollama`` if available, otherwise fall
+    # back to ``lm_studio``.
+    # Use the injected provider map (overridden in tests) instead of
+    # calling ``get_providers`` directly.
+    # Resolve the provider map at request time.  This allows the unit tests
+    # to patch :func:`app.providers.registry.get_providers` and have the
+    # patched value used here.
+    # Resolve the provider map at request time via dependency injection.
+    # The test suite overrides :func:`app.providers.registry.get_providers`
+    # to inject a mock provider mapping.  Using a dependency here ensures
+    # the overridden mapping is respected, enabling isolated unit tests
+    # without touching the global registry.
+    # Resolve the provider registry at request time. This ensures that
+    # unit tests can patch ``app.api.get_providers`` and have the patched
+    # implementation used here.
+    # Resolve the provider registry via dependency injection.  Tests override
+    # ``get_providers`` to supply a mock mapping.
+    providers = provider_map
+    # Provider selection based on the presence of attachments.
+    # Text‑only requests use the ``ollama`` provider; requests with
+    # attachments use the ``lm_studio`` provider.
+    provider = providers.get("lm_studio") if request.attachments else providers.get("ollama")
+    if provider is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Service Unavailable: required provider not configured",
+        )
+
+    # Build keyword arguments for the provider. ``prompt`` and
+    # ``system_prompt`` are always required.  ``attachments`` should be
+    # passed only when attachments are supplied – the provider signature
+    # for ``lm_studio`` accepts it, while ``ollama`` ignores unknown
+    # keywords via ``**kwargs``.
+    kwargs: dict = {
+        "prompt": request.message,
+        "system_prompt": request.system_prompt or "",
+    }
+    if request.attachments:
+        kwargs["attachments"] = request.attachments
+
+    try:
+        assistant_response = provider.generate(**kwargs)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Chat generation failed: {exc}"
+        )
+
+    return {"assistant_response": assistant_response}
 

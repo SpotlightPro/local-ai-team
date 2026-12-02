@@ -1,23 +1,24 @@
 import argparse
+import hmac
 import json
 import os
 import sys
-import hmac
 from pathlib import Path
-from app.storage.database import DATABASE_PATH  # expose for testing
 
 from app.auth.service import (
+    get_authorized_task,
     get_session,
+    list_authorized_agent_executions,
+    list_authorized_tasks,
+    list_authorized_workspace_audit,
     require_platform_admin,
     require_workspace_access,
-    get_authorized_task,
-    list_authorized_tasks,
-    list_authorized_agent_executions,
-    list_authorized_workspace_audit,
 )
+from app.storage.database import DATABASE_PATH  # expose for testing
+from app.storage.migrations import initialize_storage
 from app.tasks.queue import submit_task
 from app.tasks.worker import run_worker
-from app.storage.migrations import initialize_storage
+
 
 # Backwards compatibility: the original CLI used a function named ``migrate``
 # to initialise the database.  Some tests patch ``cli.migrate`` to ensure the

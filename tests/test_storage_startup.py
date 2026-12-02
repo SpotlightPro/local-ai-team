@@ -1,11 +1,8 @@
 
 import sqlite3
-
-from pathlib import Path
 from unittest.mock import patch
 
-from app.storage import database
-from app.storage import migrations
+from app.storage import database, migrations
 from app.workspaces import service
 
 

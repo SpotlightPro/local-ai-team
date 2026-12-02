@@ -1,4 +1,5 @@
 import requests
+
 from app.providers.base import ModelProvider
 
 
@@ -14,7 +15,7 @@ class OllamaProvider(ModelProvider):
         self.model = model
         self.timeout = timeout
 
-    def generate(self, prompt, system_prompt=""):
+    def generate(self, prompt, system_prompt="", **kwargs):
         messages = []
 
         if system_prompt:
@@ -28,6 +29,10 @@ class OllamaProvider(ModelProvider):
             "content": prompt
         })
 
+        # The Ollama API does not expose an attachments field, but callers may
+        # pass ``attachments`` for compatibility.  We simply ignore the
+        # keyword and forward the request to Ollama.  The ``kwargs`` param is
+        # included to satisfy mocks used in the test suite.
         response = requests.post(
             f"{self.base_url}/api/chat",
             json={

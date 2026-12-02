@@ -1,9 +1,8 @@
 """Tests for the /api/ollama/models endpoint."""
 
-import os
-import pytest
-
 from urllib.error import URLError
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api import app, authenticated_user

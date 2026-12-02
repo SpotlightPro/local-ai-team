@@ -2,8 +2,7 @@ import hashlib
 import hmac
 import secrets
 import uuid
-
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.storage.database import connect
 
@@ -21,7 +20,7 @@ SCRYPT_P = 1
 
 
 def utc_now():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def timestamp(value):
@@ -264,9 +263,9 @@ def get_session(token):
             last_dt = datetime.fromisoformat(last_activity)
             if last_dt.tzinfo is None:
                 # Treat naive timestamps as UTC.
-                last_dt = last_dt.replace(tzinfo=timezone.utc)
+                last_dt = last_dt.replace(tzinfo=UTC)
             # Use a UTC now for comparison.
-            now_utc = datetime.now(timezone.utc)
+            now_utc = datetime.now(UTC)
             if now_utc - last_dt > timedelta(minutes=INACTIVE_MINUTES):
                 return None
 
