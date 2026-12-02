@@ -50,8 +50,18 @@ from app.auth.service import (
 # respected, while still delegating to the real implementation in
 # ``app.providers.registry``.
 from app.providers.registry import get_providers as _original_get_providers
-from app.tasks.queue import submit_task
-from app.workspaces.service import list_workspaces
+from app.tasks.queue import (
+    submit_task,
+    create_task_attachment,
+    list_task_attachments,
+)
+
+from app.workspaces.service import (
+    list_workspaces,
+    write_workspace_image,
+    read_workspace_image,
+    delete_workspace_image,
+)
 
 get_providers = _original_get_providers
 
