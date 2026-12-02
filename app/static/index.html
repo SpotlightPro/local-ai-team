@@ -466,7 +466,7 @@ async function loadTasks() {
   const container = document.getElementById("tasks");
 
   try {
-    const tasks = await request("/workspaces/default/tasks");
+    const tasks = (await request("/workspaces/default/tasks")).tasks ?? [];
 
     const snapshot = JSON.stringify(tasks);
 
