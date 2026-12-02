@@ -40,6 +40,7 @@ from app.auth.service import (
     get_authorized_workspace_audit_event,
     create_user,
     require_platform_admin,
+    require_workspace_access,
  )
 # Import the provider registry module rather than the function directly.
 # This allows us to expose a thin wrapper ``get_providers`` that can be
@@ -544,32 +545,27 @@ def get_task_attachments(
 @app.get(
     "/api/workspaces/{workspace_id}/attachments/{attachment_id}"
 )
-
-
-@app.get(
-    "/api/workspaces/{workspace_id}/attachments/{attachment_id}"
-)
 def get_attachment_image(
     workspace_id: str,
     attachment_id: str,
     user=Depends(authenticated_user),
 ):
     try:
-        attachment = get_task_attachment(
-            attachment_id, workspace_id
+        get_authorized_workspace_access = require_workspace_access(
+            user["user_id"],
+            workspace_id,
         )
 
-        if attachment is None:
-            raise HTTPException(404, "Attachment not found")
-
-        get_authorized_task(
-            user["user_id"],
-            attachment["task_id"],
+        attachment = get_task_attachment(
+            attachment_id,
             workspace_id,
         )
 
     except PermissionError:
         raise HTTPException(403, "Workspace access denied")
+
+    if attachment is None:
+        raise HTTPException(404, "Attachment not found")
 
     try:
         content = read_workspace_image(
