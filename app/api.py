@@ -54,6 +54,8 @@ from app.tasks.queue import (
     submit_task,
     create_task_attachment,
     list_task_attachments,
+    get_task_attachment,
+    delete_task_attachment,
 )
 
 from app.workspaces.service import (
@@ -512,6 +514,140 @@ def upload_task_attachment(
     # and have been removed.
 
     return attachment
+
+
+@app.get(
+    "/api/workspaces/{workspace_id}/tasks/{task_id}/attachments"
+)
+def get_task_attachments(
+    workspace_id: str,
+    task_id: str,
+    user=Depends(authenticated_user),
+):
+    try:
+        get_authorized_task(
+            user["user_id"], task_id, workspace_id
+        )
+
+        attachments = list_task_attachments(
+            task_id, workspace_id
+        )
+
+        return attachments
+
+    except PermissionError:
+        raise HTTPException(403, "Workspace access denied")
+    except RuntimeError:
+        raise HTTPException(404, "Task not found")
+
+
+@app.get(
+    "/api/workspaces/{workspace_id}/attachments/{attachment_id}"
+)
+
+
+@app.get(
+    "/api/workspaces/{workspace_id}/attachments/{attachment_id}"
+)
+def get_attachment_image(
+    workspace_id: str,
+    attachment_id: str,
+    user=Depends(authenticated_user),
+):
+    try:
+        attachment = get_task_attachment(
+            attachment_id, workspace_id
+        )
+
+        if attachment is None:
+            raise HTTPException(404, "Attachment not found")
+
+        get_authorized_task(
+            user["user_id"],
+            attachment["task_id"],
+            workspace_id,
+        )
+
+    except PermissionError:
+        raise HTTPException(403, "Workspace access denied")
+
+    try:
+        content = read_workspace_image(
+            workspace_id,
+            attachment["relative_path"],
+        )
+    except FileNotFoundError:
+        raise HTTPException(404, "Attachment file not found")
+    except ValueError:
+        raise HTTPException(400, "Invalid attachment")
+
+    from fastapi.responses import Response
+
+    return Response(
+        content=content,
+        media_type=attachment["mime_type"],
+        headers={
+            "Content-Disposition": (
+                f'inline; filename="{attachment["filename"]}"'
+            )
+        },
+    )
+
+
+
+@app.delete(
+    "/api/workspaces/{workspace_id}/attachments/{attachment_id}"
+)
+def remove_attachment(
+    workspace_id: str,
+    attachment_id: str,
+    user=Depends(authenticated_user),
+):
+    try:
+        attachment = get_task_attachment(
+            attachment_id, workspace_id
+        )
+
+        if attachment is None:
+            raise HTTPException(404, "Attachment not found")
+
+        get_authorized_task(
+            user["user_id"],
+            attachment["task_id"],
+            workspace_id,
+        )
+
+    except PermissionError:
+        raise HTTPException(403, "Workspace access denied")
+
+    # Delete the physical image first.
+    try:
+        delete_workspace_image(
+            workspace_id,
+            attachment["relative_path"],
+        )
+    except FileNotFoundError:
+        pass
+    except Exception:
+        logger.exception("Failed to delete attachment file")
+        raise HTTPException(500, "Failed to delete attachment file")
+
+    # Then remove its database metadata.
+    try:
+        deleted = delete_task_attachment(
+            attachment_id, workspace_id
+        )
+    except Exception:
+        logger.exception("Failed to delete attachment metadata")
+        raise HTTPException(500, "Failed to delete attachment metadata")
+
+    if not deleted:
+        raise HTTPException(404, "Attachment not found")
+
+    return {
+        "message": "Attachment deleted successfully",
+        "attachment_id": attachment_id,
+    }
 
 
 @app.get("/api/workspaces/{workspace_id}/audit")

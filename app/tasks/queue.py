@@ -472,6 +472,33 @@ def list_task_attachments(task_id: str, workspace_id: str):
     return [dict(row) for row in rows]
 
 
+def get_task_attachment(attachment_id: str, workspace_id: str):
+    """Return attachment metadata after verifying workspace ownership."""
+    with closing(connect()) as db:
+        from app.workspaces.service import require_workspace
+
+        require_workspace(workspace_id, db)
+
+        row = db.execute(
+            """
+            SELECT id, task_id, workspace_id, filename,
+                   relative_path, mime_type, file_size, created_at
+            FROM task_attachments
+            WHERE id = ? AND workspace_id = ?
+            """,
+            (attachment_id, workspace_id),
+        ).fetchone()
+
+        if row is None:
+            return None
+
+        _assert_task_in_workspace(
+            row["task_id"], workspace_id, db
+        )
+
+        return dict(row)
+
+
 def delete_task_attachment(attachment_id: str, workspace_id: str):
     """Delete the attachment record identified by ``attachment_id``.
 
