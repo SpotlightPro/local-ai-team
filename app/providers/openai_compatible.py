@@ -87,7 +87,44 @@ class OpenAICompatibleProvider(ModelProvider):
             user_msg["content"] = prompt
 
         messages.append(user_msg)
-
+        # If attachments are provided, use the /responses endpoint to send image inputs.
+        if attachments:
+            response = requests.post(
+                f"{self.base_url}/responses",
+                headers=self._headers(),
+            json={
+                "model": self.model,
+                "input": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "input_text", "text": prompt},
+                            *[
+                                {
+                                    "type": "input_image",
+                                    "image_url": att.get("url")
+                                }
+                                for att in attachments
+                                if att.get("url")
+                            ],
+                        ],
+                    }
+                ],
+            },
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            data = response.json()
+            # Prefer top‑level output_text if available.
+            if "output_text" in data:
+                return data["output_text"]
+            # Fall back to inspecting the "output" list for a text entry.
+            for item in data.get("output", []):
+                for content in item.get("content", []):
+                    if isinstance(content, dict) and content.get("type") == "output_text":
+                        return content.get("text")
+            raise RuntimeError("No text in /responses reply")
+        # No attachments or after handling attachments: fall back to chat/completions.
         response = requests.post(
             f"{self.base_url}/chat/completions",
             headers=self._headers(),
