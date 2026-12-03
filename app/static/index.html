@@ -144,6 +144,14 @@ h1 { font-size:29px; margin-bottom:7px; }
   overflow-wrap: anywhere;
 }
 
+.chat-message { white-space: pre-wrap; word-wrap: break-word; line-height: 1.5; }
+.chat-message h1, .chat-message h2, .chat-message h3 { margin: 10px 0 6px; }
+.chat-message p { margin: 6px 0; }
+.chat-message ul, .chat-message ol { margin: 6px 0 6px 22px; }
+.chat-message li { margin: 2px 0; }
+.chat-message code { background: rgba(0,0,0,0.3); padding: 1px 4px; border-radius: 4px; }
+.chat-message pre { background: rgba(0,0,0,0.3); padding: 10px; border-radius: 8px; overflow-x: auto; }
+
 </style>
 </head>
 <body>
@@ -349,6 +357,57 @@ async function request(path, options = {}) {
   }
 
   return response.json();
+}
+function escapeHtml(s) {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function renderMarkdown(text) {
+  const escaped = escapeHtml(text == null ? "" : String(text));
+  const lines = escaped.split("\n");
+  const out = [];
+  let inList = null;   // "ul" | "ol" | null
+  let inCode = false;
+  const closeList = () => {
+    if (inList) { out.push(inList === "ul" ? "</ul>" : "</ol>"); inList = null; }
+  };
+  const inline = (s) =>
+    s
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+
+  for (const line of lines) {
+    if (line.trim().startsWith("```")) {
+      closeList();
+      if (!inCode) { out.push("<pre><code>"); inCode = true; }
+      else { out.push("</code></pre>"); inCode = false; }
+      continue;
+    }
+    if (inCode) { out.push(line + "\n"); continue; }
+
+    const h = line.match(/^(#{1,3})\s+(.*)$/);
+    if (h) { closeList(); const n = h[1].length; out.push(`<h${n}>${inline(h[2])}</h${n}>`); continue; }
+
+    const ul = line.match(/^\s*[-*]\s+(.*)$/);
+    if (ul) { if (inList !== "ul") { closeList(); out.push("<ul>"); inList = "ul"; } out.push(`<li>${inline(ul[1])}</li>`); continue; }
+
+    const ol = line.match(/^\s*\d+\.\s+(.*)$/);
+    if (ol) { if (inList !== "ol") { closeList(); out.push("<ol>"); inList = "ol"; } out.push(`<li>${inline(ol[1])}</li>`); continue; }
+
+    if (line.trim() === "") { closeList(); out.push(""); continue; }
+
+    closeList();
+    out.push(`<p>${inline(line)}</p>`);
+  }
+  closeList();
+  if (inCode) out.push("</code></pre>");
+  return out.join("\n");
 }
 
 async function logout() {
@@ -944,9 +1003,10 @@ document.getElementById("chat-send").addEventListener("click", async () => {
       })
     });
 
-    const assistantPara = document.createElement("p");
-    assistantPara.textContent =
-      "Assistant: " + data.assistant_response;
+    const assistantPara = document.createElement("div");
+      assistantPara.className = "chat-message";
+      assistantPara.innerHTML =
+        "<strong>Assistant:</strong>\n" + renderMarkdown(data.assistant_response);
 
     messagesEl.appendChild(assistantPara);
 
