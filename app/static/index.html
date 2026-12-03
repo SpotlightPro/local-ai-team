@@ -243,6 +243,7 @@ h1 { font-size:29px; margin-bottom:7px; }
       <div id="chat-panel" class="panel full">
         <h2>Chat</h2>
         <p class="muted">Quick Q&amp;A — instant answers, not saved. To analyze an image, create a task first.</p>
+        <p id="chat-context" class="muted">No task selected — create a task to attach images.</p>
 
         <div id="chat-messages" aria-live="polite"></div>
 
@@ -306,6 +307,7 @@ const API = "/api";
   // in localStorage.
   let token = localStorage.getItem("local_ai_token");
   let activeChatTaskId = null;
+  updateChatContext();
   const ACTIVE_WORKSPACE_ID = "default";
 
 const headers = () => ({
@@ -635,6 +637,14 @@ async function loadTaskResults(taskId) {
   }
 }
 
+function updateChatContext(taskTitle) {
+  const el = document.getElementById("chat-context");
+  if (!el) return;
+  el.textContent = activeChatTaskId
+    ? "Chatting about: " + (taskTitle || activeChatTaskId)
+    : "No task selected — create a task to attach images.";
+}
+
 async function loadTasks() {
   const container = document.getElementById("tasks");
 
@@ -832,6 +842,7 @@ document.getElementById("taskForm").addEventListener("submit", async event => {
     );
 
     activeChatTaskId = result.task_id;
+    updateChatContext(document.getElementById("taskTitle").value);
     lastTaskSnapshot = null;
 
     message.textContent =
