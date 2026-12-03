@@ -72,6 +72,13 @@ h1 { font-size:29px; margin-bottom:7px; }
   gap:12px;
   flex-wrap:wrap;
 }
+.task-header-left {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:2px;
+}
+
 .task-actions { margin-top:12px; }
 .task-results {
   margin-top:15px;
@@ -682,7 +689,10 @@ async function loadTasks() {
       descLine.className = "muted";
       descLine.textContent = task.description || "(no description)";
 
-      header.append(title, statusLine, descLine);
+      const left = document.createElement("div");
+      left.className = "task-header-left";
+      left.append(title, descLine);
+      header.append(left, statusLine);
 
       const actions = document.createElement("div");
       actions.className = "task-actions";
