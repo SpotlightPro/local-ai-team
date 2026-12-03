@@ -630,7 +630,8 @@ async function loadTasks() {
   const container = document.getElementById("tasks");
 
   try {
-    const tasks = (await request("/workspaces/default/tasks")).tasks ?? [];
+    const raw = await request("/workspaces/default/tasks");
+    const tasks = Array.isArray(raw) ? raw : (raw.tasks ?? []);
 
     const snapshot = JSON.stringify(tasks);
 
@@ -1002,7 +1003,7 @@ document.getElementById("chat-send").addEventListener("click", async () => {
         system_prompt: "",
         attachments
       })
-    });
+  });
 
     const assistantPara = document.createElement("div");
       assistantPara.className = "chat-message";
