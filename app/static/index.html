@@ -815,6 +815,7 @@ document.getElementById("taskForm").addEventListener("submit", async event => {
     );
 
     activeChatTaskId = result.task_id;
+    lastTaskSnapshot = null;
 
     message.textContent =
       "Task submitted successfully! Chat is connected to this task.";
