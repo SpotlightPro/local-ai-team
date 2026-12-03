@@ -119,6 +119,31 @@ h1 { font-size:29px; margin-bottom:7px; }
   main { margin-top:25px; padding:0 15px; }
   header { padding:0 15px; }
 }
+
+.chat-attachments {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 18px;
+}
+
+#chat-send,
+#attach-image {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 8px 12px 0;
+}
+
+#remove-image {
+  margin: 0;
+}
+
+#image-name {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 </style>
 </head>
 <body>
@@ -198,14 +223,55 @@ h1 { font-size:29px; margin-bottom:7px; }
         </form>
         <p id="taskMessage" class="muted"></p>
       </div>
+
       <div id="chat-panel" class="panel full">
         <h2>Chat</h2>
+
         <div id="chat-messages" aria-live="polite"></div>
-        <textarea id="chat-input" placeholder="Type your message..." rows="3"></textarea>
-        <button id="chat-send" type="button">Send</button>
+
+        <textarea
+          id="chat-input"
+          placeholder="Type your message..."
+          rows="3"
+        ></textarea>
+
+        <div class="chat-attachments">
+          <input
+            type="file"
+            id="chat-image"
+            accept="image/png,image/jpeg,image/webp"
+            hidden
+          >
+
+          <button id="attach-image" type="button">
+            📎 Attach Image
+          </button>
+
+          <button id="chat-send" type="button">
+            Send
+          </button>
+        </div>
+
+        <div>
+          <span id="image-name" class="muted"></span>
+          <button id="remove-image" type="button" hidden>
+            Remove
+          </button>
+        </div>
+
+        <div id="image-preview-container" hidden>
+          <img
+            id="image-preview"
+            alt="Selected image preview"
+            style="max-width:220px;max-height:180px;border-radius:10px;margin:10px 0;"
+          >
+        </div>
+
         <p id="chat-loading" hidden>Generating response...</p>
         <p id="chat-error" hidden></p>
       </div>
+
+
 
     <div class="panel full">
       <h2>Recent tasks</h2>
@@ -222,11 +288,49 @@ const API = "/api";
   // For simplicity and to satisfy the test suite, we always store the token
   // in localStorage.
   let token = localStorage.getItem("local_ai_token");
+  let activeChatTaskId = null;
+  const ACTIVE_WORKSPACE_ID = "default";
 
 const headers = () => ({
   "Authorization": "Bearer " + token,
   "Content-Type": "application/json"
 });
+
+async function uploadChatImage(file, taskId) {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch(
+    `${API}/workspaces/${ACTIVE_WORKSPACE_ID}/tasks/${taskId}/attachments`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token
+      },
+      body: formData
+    }
+  );
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.detail || "Image upload failed");
+  }
+
+  return response.json();
+}
+
+function imageToDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(
+      new Error("Could not read selected image")
+    );
+
+    reader.readAsDataURL(file);
+  });
+}
 
 async function request(path, options = {}) {
   const response = await fetch(API + path, {
@@ -631,6 +735,7 @@ document.getElementById("loginForm").addEventListener("submit", async event => {
   }
 });
 
+
 document.getElementById("taskForm").addEventListener("submit", async event => {
   event.preventDefault();
 
@@ -638,18 +743,27 @@ document.getElementById("taskForm").addEventListener("submit", async event => {
   message.textContent = "Submitting task...";
 
   try {
-    await request("/workspaces/default/tasks", {
-      method: "POST",
-      body: JSON.stringify({
-        title: document.getElementById("taskTitle").value,
-        description: document.getElementById("taskDescription").value,
-        priority: 5
-      })
-    });
+    const result = await request(
+      `/workspaces/${ACTIVE_WORKSPACE_ID}/tasks`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          title: document.getElementById("taskTitle").value,
+          description: document.getElementById("taskDescription").value,
+          priority: 5
+        })
+      }
+    );
 
-    message.textContent = "Task submitted successfully!";
+    activeChatTaskId = result.task_id;
+
+    message.textContent =
+      "Task submitted successfully! Chat is connected to this task.";
+
     event.target.reset();
+
     await loadTasks();
+
   } catch (error) {
     message.textContent = error.message;
   }
@@ -674,35 +788,185 @@ async function initialize() {
   }
 }
 
+const imageInput = document.getElementById("chat-image");
+const attachButton = document.getElementById("attach-image");
+const removeButton = document.getElementById("remove-image");
+const imageName = document.getElementById("image-name");
+const previewContainer = document.getElementById("image-preview-container");
+const imagePreview = document.getElementById("image-preview");
+
+let selectedImage = null;
+let imagePreviewUrl = null;
+
+attachButton.addEventListener("click", () => {
+  imageInput.click();
+});
+
+imageInput.addEventListener("change", () => {
+  const file = imageInput.files[0];
+
+  if (!file) return;
+
+  const allowedTypes = [
+    "image/png",
+    "image/jpeg",
+    "image/webp"
+  ];
+
+  if (!allowedTypes.includes(file.type)) {
+    alert("Please select a PNG, JPEG or WEBP image.");
+    imageInput.value = "";
+    return;
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    alert("Image must not exceed 10 MB.");
+    imageInput.value = "";
+    return;
+  }
+
+  selectedImage = file;
+
+  if (imagePreviewUrl) {
+    URL.revokeObjectURL(imagePreviewUrl);
+  }
+
+  imagePreviewUrl = URL.createObjectURL(file);
+
+  imagePreview.src = imagePreviewUrl;
+  imageName.textContent = file.name;
+  previewContainer.hidden = false;
+  removeButton.hidden = false;
+});
+
+removeButton.addEventListener("click", () => {
+  selectedImage = null;
+  imageInput.value = "";
+
+  if (imagePreviewUrl) {
+    URL.revokeObjectURL(imagePreviewUrl);
+    imagePreviewUrl = null;
+  }
+
+  imagePreview.removeAttribute("src");
+  imageName.textContent = "";
+  previewContainer.hidden = true;
+  removeButton.hidden = true;
+});
+
+
 initialize();
+
+
 document.getElementById("chat-send").addEventListener("click", async () => {
   const inputEl = document.getElementById("chat-input");
   const message = inputEl.value.trim();
-  if (!message) return;
+
+  if (!message && !selectedImage) return;
+
   const messagesEl = document.getElementById("chat-messages");
   const loadingEl = document.getElementById("chat-loading");
   const errorEl = document.getElementById("chat-error");
-  const userPara = document.createElement("p");
-  userPara.textContent = "You: " + message;
-  messagesEl.appendChild(userPara);
-  loadingEl.hidden = false;
+  const sendButton = document.getElementById("chat-send");
+
   errorEl.hidden = true;
+
   try {
+    let attachments = [];
+
+    if (selectedImage) {
+      if (!activeChatTaskId) {
+        throw new Error(
+          "Please create a task before uploading an image."
+        );
+      }
+
+      sendButton.disabled = true;
+      loadingEl.hidden = false;
+
+      // Upload image to the task.
+      const formData = new FormData();
+      formData.append("file", selectedImage);
+
+      const uploadResponse = await fetch(
+        `${API}/workspaces/${ACTIVE_WORKSPACE_ID}/tasks/${encodeURIComponent(activeChatTaskId)}/attachments`,
+        {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + token
+          },
+          body: formData
+        }
+      );
+
+      if (!uploadResponse.ok) {
+        const errorData = await uploadResponse.json().catch(() => ({}));
+        throw new Error(
+          errorData.detail || "Image upload failed."
+        );
+      }
+
+      const uploadedAttachment = await uploadResponse.json();
+
+      // Convert the selected image into a data URI for the AI.
+      const imageDataUri = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(
+          new Error("Could not read the selected image.")
+        );
+
+        reader.readAsDataURL(selectedImage);
+      });
+
+      attachments.push({
+        url: imageDataUri,
+        mime_type: selectedImage.type,
+        attachment_id: uploadedAttachment.id
+      });
+    }
+
+    const userPara = document.createElement("p");
+    userPara.textContent =
+      "You: " + (message || "Analyze this image");
+
+    messagesEl.appendChild(userPara);
+
+    loadingEl.hidden = false;
+
     const data = await request("/chat", {
       method: "POST",
-      body: JSON.stringify({ message, system_prompt: "" })
+      body: JSON.stringify({
+        message: message || "Analyze this image and report your findings.",
+        system_prompt: "",
+        attachments
+      })
     });
+
     const assistantPara = document.createElement("p");
-    assistantPara.textContent = "Assistant: " + data.assistant_response;
+    assistantPara.textContent =
+      "Assistant: " + data.assistant_response;
+
     messagesEl.appendChild(assistantPara);
+
     inputEl.value = "";
-  } catch (err) {
-    errorEl.textContent = err.message;
+
+    // Clear selected image after successful processing.
+    if (selectedImage) {
+      removeButton.click();
+    }
+
+  } catch (error) {
+    errorEl.textContent = error.message;
     errorEl.hidden = false;
+
   } finally {
     loadingEl.hidden = true;
+    sendButton.disabled = false;
   }
 });
+
 </script>
 </body>
 </html>

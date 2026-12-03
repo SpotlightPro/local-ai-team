@@ -11,6 +11,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 import logging
+logger = logging.getLogger(__name__)
 # Import FastAPI components, excluding unused `status` to keep imports tidy.
 from fastapi import Depends, FastAPI, HTTPException, UploadFile, File
 from uuid import uuid4
@@ -489,9 +490,16 @@ def upload_task_attachment(
     # 7. Write image to workspace artifact directory
     try:
         artifact_path = write_workspace_image(
-            workspace_id, str(relative_path), bytes(content)
+            workspace_id,
+            str(relative_path),
+            bytes(content),
         )
     except Exception:
+        logger.exception(
+            "Failed to store image: workspace_id=%s task_id=%s",
+            workspace_id,
+            task_id,
+        )
         raise HTTPException(500, "Failed to store image")
 
     # 8. Register metadata
