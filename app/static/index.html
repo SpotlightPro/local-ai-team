@@ -674,11 +674,15 @@ async function loadTasks() {
       const title = document.createElement("strong");
       title.textContent = task.title || taskId || "Task";
 
-      const description = document.createElement("div");
-      description.className = "muted";
-      description.textContent = "Status: " + (task.status || "Unknown");
+      const statusLine = document.createElement("div");
+      statusLine.className = "muted";
+      statusLine.textContent = "Status: " + (task.status || "Unknown");
 
-      header.append(title, description);
+      const descLine = document.createElement("div");
+      descLine.className = "muted";
+      descLine.textContent = task.description || "(no description)";
+
+      header.append(title, statusLine, descLine);
 
       const actions = document.createElement("div");
       actions.className = "task-actions";
